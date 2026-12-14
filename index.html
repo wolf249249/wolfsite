@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>サイトを開く</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #ffffff;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    }
+
+    /* サイト表示中は純粋な全画面HTMLのみを描画 */
+    #siteViewer {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      border: none;
+      background-color: #ffffff;
+      z-index: 30;
+    }
+
+    #siteFrame {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      margin: 0;
+      padding: 0;
+      border: none;
+      background-color: #ffffff;
+    }
+
+    @keyframes modalAppear {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.99);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .modal-appear {
+      animation: modalAppear 0.18s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-white text-slate-900 antialiased overflow-hidden">
+
+  <!-- 1. 待機画面：真っ白な背景（#ffffff）に「サイトを開く」ボタンのみ配置 -->
+  <main
+    id="idleScreen"
+    tabindex="-1"
+    class="fixed inset-0 w-screen h-screen bg-[#ffffff] flex items-center justify-center m-0 p-0 outline-none select-none z-10"
+  >
+    <button
+      id="openSiteBtn"
+      type="button"
+      class="px-8 py-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white font-semibold text-base sm:text-lg shadow-sm hover:shadow transition-all duration-150 cursor-pointer focus:outline-none focus:ring-4 focus:ring-slate-200"
+    >
+      サイトを開く
+    </button>
+  </main>
+
+  <!-- 2. サイト表示画面：100vw x 100vh の純粋な保存HTMLのみ（オーバーレイ・バー・ラベル一切なし） -->
+  <section
+    id="siteViewer"
+    class="hidden"
+    aria-label="Site Viewer"
+  >
+    <iframe
+      id="siteFrame"
+      title="Published HTML"
+      sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"
+    ></iframe>
+  </section>
+
+  <!-- 3. HTMLアップロードモーダル（待機画面で「4805809」入力時に開く） -->
+  <div
+    id="uploadModal"
+    class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="uploadModalTitle"
+  >
+    <div class="modal-appear bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-2xl p-5 sm:p-6 my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-4 pb-4 border-b border-slate-100">
+        <div>
+          <h2 id="uploadModalTitle" class="text-lg sm:text-xl font-bold text-slate-900">
+            HTMLファイルアップロード
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1">
+            HTMLファイル（.html / .htm）を選択してアップロードしてください。
+          </p>
+        </div>
+        <button
+          id="closeModalBtn"
+          type="button"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+          aria-label="閉じる"
+        >
+          閉じる
+        </button>
+      </div>
+
+      <form id="uploadForm" class="mt-5 space-y-5">
+        <div>
+          <label
+            for="htmlFileInput"
+            class="flex flex-col items-center justify-center w-full p-6 border-2 border-dashed border-slate-200 hover:border-slate-400 rounded-xl bg-slate-50/70 hover:bg-slate-50 transition-colors cursor-pointer text-center"
+          >
+            <svg class="w-8 h-8 text-slate-400 mb-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 16v-8m0 0l-3 3m3-3l3 3M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1" />
+            </svg>
+            <span id="fileNameLabel" class="text-sm font-medium text-slate-700">
+              HTMLファイルを選択（.html / .htm）
+            </span>
+            <span class="text-xs text-slate-400 mt-1">
+              クリックしてファイルを選択してください
+            </span>
+            <input
+              id="htmlFileInput"
+              type="file"
+              accept=".html,.htm,text/html"
+              class="sr-only"
+            />
+          </label>
+        </div>
+
+        <div id="feedbackBanner" class="hidden p-3 rounded-xl text-xs sm:text-sm font-medium"></div>
+
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button
+            id="cancelModalBtn"
+            type="button"
+            class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs sm:text-sm font-medium transition-colors cursor-pointer"
+          >
+            キャンセル
+          </button>
+          <button
+            id="saveHtmlBtn"
+            type="submit"
+            disabled
+            class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            アップロード確定
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 定数とアプリ状態
+    // =========================================================================
+    const SECRET_CODE = "4805809";
+    const LOCAL_STORAGE_KEY = "shared_site_html_payload_v1";
+    const WINDOW_NAME_PREFIX = "__SHARED_SITE_HTML_V1__:";
+    const SHARED_DOC_ID = "published_html_document";
+    const WS_RECONNECT_BASE_MS = 1000;
+    const WS_RECONNECT_MAX_MS = 15000;
+
+    const CODE_TO_DIGIT = {
+      Digit0: "0", Numpad0: "0",
+      Digit1: "1", Numpad1: "1",
+      Digit2: "2", Numpad2: "2",
+      Digit3: "3", Numpad3: "3",
+      Digit4: "4", Numpad4: "4",
+      Digit5: "5", Numpad5: "5",
+      Digit6: "6", Numpad6: "6",
+      Digit7: "7", Numpad7: "7",
+      Digit8: "8", Numpad8: "8",
+      Digit9: "9", Numpad9: "9"
+    };
+
+    const state = {
+      isViewingSite: false,
+      isModalOpen: false,
+      keySequence: "",
+      htmlContent: "",
+      selectedFileHtml: "",
+      selectedFileName: "",
+      updatedAt: null,
+      firestoreReady: false,
+      isBusy: false,
+      wsRetryAttempt: 0,
+      wsReconnectTimer: null,
+      wsDisposed: false
+    };
+
+    const els = {
+      idleScreen: document.getElementById("idleScreen"),
+      openSiteBtn: document.getElementById("openSiteBtn"),
+      siteViewer: document.getElementById("siteViewer"),
+      siteFrame: document.getElementById("siteFrame"),
+      uploadModal: document.getElementById("uploadModal"),
+      closeModalBtn: document.getElementById("closeModalBtn"),
+      cancelModalBtn: document.getElementById("cancelModalBtn"),
+      htmlFileInput: document.getElementById("htmlFileInput"),
+      fileNameLabel: document.getElementById("fileNameLabel"),
+      uploadForm: document.getElementById("uploadForm"),
+      feedbackBanner: document.getElementById("feedbackBanner"),
+      saveHtmlBtn: document.getElementById("saveHtmlBtn")
+    };
+
+    let db = null;
+    let sharedDocRef = null;
+    let activeSocket = null;
+    let broadcastChannel = null;
+
+    // =========================================================================
+    // フォーカス維持とキーボード入力（「4805809」シーケンス）
+    // =========================================================================
+    function ensureWindowFocus() {
+      try {
+        if (state.isViewingSite || state.isModalOpen) return;
+        const active = document.activeElement;
+        if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")) {
+          return;
+        }
+        if (typeof window.focus === "function") {
+          window.focus();
+        }
+      } catch (err) {
+        console.warn("[Focus] window.focus failed:", err);
+      }
+    }
+
+    function normalizeDigitKey(event) {
+      if (typeof event.key === "string" && event.key.length === 1) {
+        if (/^[0-9]$/.test(event.key)) {
+          return event.key;
+        }
+      }
+      if (typeof event.code === "string" && Object.prototype.hasOwnProperty.call(CODE_TO_DIGIT, event.code)) {
+        return CODE_TO_DIGIT[event.code];
+      }
+      return null;
+    }
+
+    function resetKeySequence() {
+      state.keySequence = "";
+    }
+
+    function handleGlobalKeyDown(event) {
+      // サイト表示中は「4805809」を完全に無効化
+      if (state.isViewingSite) {
+        resetKeySequence();
+        if (event.key === "Escape" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+          returnToIdleScreen("Escape key");
+        }
+        return;
+      }
+
+      // モーダル表示中は Escape で閉じるのみ
+      if (state.isModalOpen) {
+        resetKeySequence();
+        if (event.key === "Escape") {
+          closeUploadModal();
+        }
+        return;
+      }
+
+      const activeTag = document.activeElement ? document.activeElement.tagName : "";
+      if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
+        return;
+      }
+
+      if (event.repeat) {
+        return;
+      }
+
+      if (event.ctrlKey || event.altKey || event.metaKey) {
+        resetKeySequence();
+        return;
+      }
+
+      const digit = normalizeDigitKey(event);
+      if (!digit) {
+        resetKeySequence();
+        return;
+      }
+
+      const nextSeq = state.keySequence + digit;
+      if (SECRET_CODE.startsWith(nextSeq)) {
+        state.keySequence = nextSeq;
+        if (state.keySequence === SECRET_CODE) {
+          state.keySequence = "";
+          if (!state.isModalOpen) {
+            openUploadModal();
+          }
+        }
+      } else if (SECRET_CODE.startsWith(digit)) {
+        state.keySequence = digit;
+      } else {
+        resetKeySequence();
+      }
+    }
+
+    window.addEventListener("keydown", handleGlobalKeyDown, { capture: true });
+
+    els.idleScreen.addEventListener("pointerdown", () => {
+      ensureWindowFocus();
+    });
+
+    window.addEventListener("load", () => {
+      ensureWindowFocus();
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !state.isViewingSite && !state.isModalOpen) {
+        ensureWindowFocus();
+      }
+    });
+
+    // =========================================================================
+    // ストレージ層（localStorage + window.name + BroadcastChannel + Firestore）
+    // =========================================================================
+    function writeFallbackStorage(html, updatedAt) {
+      const payload = JSON.stringify({ html, updatedAt });
+
+      try {
+        if (typeof window.localStorage !== "undefined") {
+          if (html) {
+            window.localStorage.setItem(LOCAL_STORAGE_KEY, payload);
+          } else {
+            window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+          }
+        }
+      } catch (err) {
+        console.warn("[Storage] localStorage write failed:", err);
+      }
+
+      try {
+        if (html) {
+          window.name = WINDOW_NAME_PREFIX + encodeURIComponent(payload);
+        } else if (typeof window.name === "string" && window.name.startsWith(WINDOW_NAME_PREFIX)) {
+          window.name = "";
+        }
+      } catch (err) {
+        console.warn("[Storage] window.name write failed:", err);
+      }
+    }
+
+    function readFallbackStorage() {
+      try {
+        if (typeof window.localStorage !== "undefined") {
+          const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed.html === "string") {
+              return {
+                html: parsed.html,
+                updatedAt: parsed.updatedAt || null
+              };
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("[Storage] localStorage read failed:", err);
+      }
+
+      try {
+        if (typeof window.name === "string" && window.name.startsWith(WINDOW_NAME_PREFIX)) {
+          const encoded = window.name.slice(WINDOW_NAME_PREFIX.length);
+          const parsed = JSON.parse(decodeURIComponent(encoded));
+          if (parsed && typeof parsed.html === "string") {
+            return {
+              html: parsed.html,
+              updatedAt: parsed.updatedAt || null
+            };
+          }
+        }
+      } catch (err) {
+        console.warn("[Storage] window.name read failed:", err);
+      }
+
+      return { html: "", updatedAt: null };
+    }
+
+    function applyRemoteOrSharedHtml(html, updatedAt, options = {}) {
+      if (typeof html !== "string" || !html) return;
+      const incomingTime = updatedAt ? Date.parse(updatedAt) : 0;
+      const currentTime = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+
+      // 同一内容で古いタイムスタンプの場合は上書きしない
+      if (!options.force && state.htmlContent === html && currentTime >= incomingTime) {
+        return;
+      }
+
+      state.htmlContent = html;
+      state.updatedAt = updatedAt || state.updatedAt || new Date().toISOString();
+      writeFallbackStorage(state.htmlContent, state.updatedAt);
+
+      if (options.broadcast && broadcastChannel) {
+        try {
+          broadcastChannel.postMessage({
+            type: "HTML_SYNC",
+            html: state.htmlContent,
+            updatedAt: state.updatedAt
+          });
+        } catch (err) {
+          console.warn("[BroadcastChannel] postMessage failed:", err);
+        }
+      }
+
+      if (options.sendWs && activeSocket && activeSocket.readyState === WebSocket.OPEN) {
+        try {
+          activeSocket.send(JSON.stringify({
+            type: "HTML_UPDATE",
+            html: state.htmlContent,
+            updatedAt: state.updatedAt
+          }));
+        } catch (err) {
+          console.warn("[WebSocket] send failed:", err);
+        }
+      }
+
+      if (state.isViewingSite) {
+        renderFullScreenHtml(state.htmlContent);
+      }
+    }
+
+    function setupBroadcastSync() {
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          broadcastChannel = new BroadcastChannel("shared_site_html_channel_v1");
+          broadcastChannel.onmessage = (event) => {
+            const msg = event && event.data;
+            if (msg && msg.type === "HTML_SYNC" && typeof msg.html === "string") {
+              applyRemoteOrSharedHtml(msg.html, msg.updatedAt || null, {
+                broadcast: false,
+                sendWs: false
+              });
+            }
+          };
+        }
+      } catch (err) {
+        console.warn("[BroadcastChannel] init failed:", err);
+      }
+
+      window.addEventListener("storage", (event) => {
+        if (event.key !== LOCAL_STORAGE_KEY || !event.newValue) return;
+        try {
+          const parsed = JSON.parse(event.newValue);
+          if (parsed && typeof parsed.html === "string") {
+            applyRemoteOrSharedHtml(parsed.html, parsed.updatedAt || null, {
+              broadcast: false,
+              sendWs: false
+            });
+          }
+        } catch (err) {
+          console.warn("[Storage] storage event parse failed:", err);
+        }
+      });
+    }
+
+    // =========================================================================
+    // WebSocket リアルタイム共有（自動再接続バックオフ制御付き）
+    // =========================================================================
+    function resolveWebSocketUrl() {
+      if (typeof window.__SHARED_WS_URL__ === "string" && window.__SHARED_WS_URL__.trim()) {
+        return window.__SHARED_WS_URL__.trim();
+      }
+      const queryUrl = new URLSearchParams(window.location.search).get("ws");
+      if (queryUrl && (queryUrl.startsWith("ws://") || queryUrl.startsWith("wss://"))) {
+        return queryUrl;
+      }
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const host = window.location.host || "localhost";
+      return `${protocol}//${host}/ws`;
+    }
+
+    function scheduleWebSocketReconnect() {
+      if (state.wsDisposed || state.wsReconnectTimer) return;
+      const delay = Math.min(
+        WS_RECONNECT_BASE_MS * Math.pow(2, state.wsRetryAttempt),
+        WS_RECONNECT_MAX_MS
+      );
+      state.wsRetryAttempt += 1;
+      console.log(`[WebSocket] Reconnecting in ${delay}ms (attempt ${state.wsRetryAttempt})`);
+
+      state.wsReconnectTimer = window.setTimeout(() => {
+        state.wsReconnectTimer = null;
+        connectWebSocket();
+      }, delay);
+    }
+
+    function connectWebSocket() {
+      if (state.wsDisposed || typeof WebSocket === "undefined") return;
+      if (activeSocket && (activeSocket.readyState === WebSocket.OPEN || activeSocket.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+
+      const wsUrl = resolveWebSocketUrl();
+      try {
+        const socket = new WebSocket(wsUrl);
+        activeSocket = socket;
+
+        socket.addEventListener("open", () => {
+          state.wsRetryAttempt = 0;
+          console.log(`[WebSocket] Connected to ${wsUrl}`);
+          try {
+            socket.send(JSON.stringify({ type: "REQUEST_STATE" }));
+          } catch (err) {
+            console.warn("[WebSocket] REQUEST_STATE failed:", err);
+          }
+        });
+
+        socket.addEventListener("message", (event) => {
+          try {
+            const data = typeof event.data === "string" ? JSON.parse(event.data) : null;
+            if (!data) return;
+            if ((data.type === "HTML_UPDATE" || data.type === "STATE_SYNC" || data.type === "HTML_SYNC") && typeof data.html === "string") {
+              applyRemoteOrSharedHtml(data.html, data.updatedAt || null, {
+                broadcast: true,
+                sendWs: false
+              });
+            }
+          } catch (err) {
+            console.warn("[WebSocket] Message parse error:", err);
+          }
+        });
+
+        socket.addEventListener("close", () => {
+          if (activeSocket === socket) {
+            activeSocket = null;
+          }
+          scheduleWebSocketReconnect();
+        });
+
+        socket.addEventListener("error", () => {
+          // サーバー未起動の静的環境でもエラーで停止せず close/再接続へ委譲
+          try {
+            socket.close();
+          } catch (_) {
+            // ignore
+          }
+        });
+      } catch (err) {
+        console.warn("[WebSocket] Connection setup failed; scheduling retry:", err);
+        scheduleWebSocketReconnect();
+      }
+    }
+
+    async function initStorage() {
+      const fallback = readFallbackStorage();
+      if (fallback.html) {
+        state.htmlContent = fallback.html;
+        state.updatedAt = fallback.updatedAt;
+      }
+
+      setupBroadcastSync();
+      connectWebSocket();
+
+      try {
+        const hasConfig = typeof __firebase_config !== "undefined" && Boolean(__firebase_config);
+        if (!hasConfig) {
+          return;
+        }
+
+        const appId = typeof __app_id !== "undefined" && __app_id ? __app_id : "default-app-id";
+        const firebaseConfig = typeof __firebase_config === "string"
+          ? JSON.parse(__firebase_config)
+          : __firebase_config;
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        sharedDocRef = doc(db, "artifacts", appId, "public", "data", "shared_html_pages", SHARED_DOC_ID);
+        state.firestoreReady = true;
+
+        const snap = await getDoc(sharedDocRef);
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          if (typeof data.html === "string" && data.html) {
+            applyRemoteOrSharedHtml(data.html, data.updatedAt || null, {
+              broadcast: true,
+              sendWs: false
+            });
+          }
+        }
+
+        onSnapshot(
+          sharedDocRef,
+          (snapshot) => {
+            if (snapshot.exists()) {
+              const data = snapshot.data() || {};
+              if (typeof data.html === "string" && data.html) {
+                applyRemoteOrSharedHtml(data.html, data.updatedAt || null, {
+                  broadcast: true,
+                  sendWs: false
+                });
+              }
+            }
+          },
+          (err) => {
+            console.error("[Storage] Firestore snapshot error:", err);
+          }
+        );
+      } catch (err) {
+        console.error("[Storage] Firestore init error; using fallback + WebSocket:", err);
+        state.firestoreReady = false;
+      }
+    }
+
+    async function fetchLatestSharedHtml() {
+      if (activeSocket && activeSocket.readyState === WebSocket.OPEN) {
+        try {
+          activeSocket.send(JSON.stringify({ type: "REQUEST_STATE" }));
+        } catch (err) {
+          console.warn("[WebSocket] REQUEST_STATE failed:", err);
+        }
+      }
+
+      if (state.firestoreReady && sharedDocRef) {
+        try {
+          const snap = await getDoc(sharedDocRef);
+          if (snap.exists()) {
+            const data = snap.data() || {};
+            if (typeof data.html === "string" && data.html) {
+              applyRemoteOrSharedHtml(data.html, data.updatedAt || null, {
+                broadcast: true,
+                sendWs: false
+              });
+            }
+          }
+        } catch (err) {
+          console.warn("[Storage] fetchLatestSharedHtml Firestore getDoc failed:", err);
+        }
+      }
+
+      const fallback = readFallbackStorage();
+      if (fallback.html) {
+        const fallbackTime = fallback.updatedAt ? Date.parse(fallback.updatedAt) : 0;
+        const currentTime = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+        if (!state.htmlContent || fallbackTime > currentTime) {
+          state.htmlContent = fallback.html;
+          state.updatedAt = fallback.updatedAt || state.updatedAt;
+        }
+      }
+
+      return state.htmlContent;
+    }
+
+    async function publishUploadedHtml(html) {
+      const updatedAt = new Date().toISOString();
+      state.htmlContent = html;
+      state.updatedAt = updatedAt;
+
+      writeFallbackStorage(html, updatedAt);
+
+      if (broadcastChannel) {
+        try {
+          broadcastChannel.postMessage({
+            type: "HTML_SYNC",
+            html,
+            updatedAt
+          });
+        } catch (err) {
+          console.warn("[BroadcastChannel] postMessage failed:", err);
+        }
+      }
+
+      if (activeSocket && activeSocket.readyState === WebSocket.OPEN) {
+        try {
+          activeSocket.send(JSON.stringify({
+            type: "HTML_UPDATE",
+            html,
+            updatedAt
+          }));
+        } catch (err) {
+          console.warn("[WebSocket] send failed:", err);
+        }
+      }
+
+      if (state.firestoreReady && sharedDocRef) {
+        await setDoc(sharedDocRef, {
+          html,
+          updatedAt
+        });
+      }
+    }
+
+    // =========================================================================
+    // 画面遷移（「サイトを開く」と純粋な 100vw x 100vh HTML 表示）
+    // =========================================================================
+    function renderFullScreenHtml(htmlString) {
+      const contentToRender = htmlString && htmlString.trim().length > 0
+        ? htmlString
+        : "<!DOCTYPE html><html lang=\"ja\"><head><meta charset=\"UTF-8\" /><style>html,body{margin:0;padding:0;width:100%;height:100%;background:#ffffff;}</style></head><body></body></html>";
+
+      els.siteFrame.srcdoc = contentToRender;
+    }
+
+    async function openSiteView() {
+      if (state.isBusy) return;
+      state.isBusy = true;
+      els.openSiteBtn.disabled = true;
+
+      try {
+        const latestHtml = await fetchLatestSharedHtml();
+        state.isViewingSite = true;
+        state.isModalOpen = false;
+        state.keySequence = "";
+
+        els.uploadModal.classList.add("hidden");
+        els.idleScreen.classList.add("hidden");
+        renderFullScreenHtml(latestHtml);
+        els.siteViewer.classList.remove("hidden");
+      } finally {
+        els.openSiteBtn.disabled = false;
+        state.isBusy = false;
+      }
+    }
+
+    function returnToIdleScreen(source = "programmatic") {
+      state.isViewingSite = false;
+      state.keySequence = "";
+      els.siteViewer.classList.add("hidden");
+      els.siteFrame.srcdoc = "";
+      els.idleScreen.classList.remove("hidden");
+      ensureWindowFocus();
+      console.log(`[View] Returned to idle screen (${source})`);
+    }
+
+    window.addEventListener("message", (event) => {
+      if (!state.isViewingSite) return;
+      if (event && event.data && event.data.type === "CLOSE_VIEWER") {
+        returnToIdleScreen("iframe postMessage");
+      }
+    });
+
+    // =========================================================================
+    // アップロードモーダル操作（ファイルアップロード専用・コード非表示）
+    // =========================================================================
+    function showBanner(text, isError = false) {
+      els.feedbackBanner.textContent = text;
+      els.feedbackBanner.className = isError
+        ? "p-3 rounded-xl text-xs sm:text-sm font-medium bg-rose-50 text-rose-700 border border-rose-200"
+        : "p-3 rounded-xl text-xs sm:text-sm font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
+      els.feedbackBanner.classList.remove("hidden");
+    }
+
+    function hideBanner() {
+      els.feedbackBanner.classList.add("hidden");
+      els.feedbackBanner.textContent = "";
+    }
+
+    function resetFileSelection() {
+      state.selectedFileHtml = "";
+      state.selectedFileName = "";
+      els.htmlFileInput.value = "";
+      els.fileNameLabel.textContent = "HTMLファイルを選択（.html / .htm）";
+      els.saveHtmlBtn.disabled = true;
+    }
+
+    function openUploadModal() {
+      if (state.isViewingSite) return;
+
+      state.isModalOpen = true;
+      state.keySequence = "";
+      hideBanner();
+      resetFileSelection();
+
+      els.uploadModal.classList.remove("hidden");
+    }
+
+    function closeUploadModal() {
+      state.isModalOpen = false;
+      state.keySequence = "";
+      hideBanner();
+      resetFileSelection();
+      els.uploadModal.classList.add("hidden");
+      ensureWindowFocus();
+    }
+
+    els.openSiteBtn.addEventListener("click", () => {
+      openSiteView();
+    });
+
+    els.closeModalBtn.addEventListener("click", closeUploadModal);
+    els.cancelModalBtn.addEventListener("click", closeUploadModal);
+
+    els.uploadModal.addEventListener("click", (event) => {
+      if (event.target === els.uploadModal) {
+        closeUploadModal();
+      }
+    });
+
+    els.htmlFileInput.addEventListener("change", (event) => {
+      const file = event.target.files && event.target.files[0];
+      hideBanner();
+
+      if (!file) {
+        resetFileSelection();
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = typeof e.target?.result === "string" ? e.target.result : "";
+        if (!text.trim()) {
+          resetFileSelection();
+          showBanner("空のHTMLファイルはアップロードできません。", true);
+          return;
+        }
+        state.selectedFileHtml = text;
+        state.selectedFileName = file.name;
+        els.fileNameLabel.textContent = `選択済み: ${file.name}`;
+        els.saveHtmlBtn.disabled = false;
+      };
+      reader.onerror = () => {
+        resetFileSelection();
+        showBanner("ファイルの読み込みに失敗しました。", true);
+      };
+      reader.readAsText(file, "UTF-8");
+    });
+
+    els.uploadForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (state.isBusy) return;
+
+      if (!state.selectedFileHtml || !state.selectedFileHtml.trim()) {
+        showBanner("HTMLファイルを選択してください。", true);
+        return;
+      }
+
+      state.isBusy = true;
+      els.saveHtmlBtn.disabled = true;
+      els.saveHtmlBtn.textContent = "アップロード中...";
+      hideBanner();
+
+      try {
+        await publishUploadedHtml(state.selectedFileHtml);
+        closeUploadModal();
+      } catch (err) {
+        console.error("[Upload] Publish failed:", err);
+        showBanner("アップロード中にエラーが発生しました。", true);
+        els.saveHtmlBtn.disabled = false;
+      } finally {
+        state.isBusy = false;
+        els.saveHtmlBtn.textContent = "アップロード確定";
+      }
+    });
+
+    window.addEventListener("beforeunload", () => {
+      state.wsDisposed = true;
+      if (state.wsReconnectTimer) {
+        clearTimeout(state.wsReconnectTimer);
+        state.wsReconnectTimer = null;
+      }
+      if (activeSocket) {
+        try {
+          activeSocket.close();
+        } catch (_) {
+          // ignore
+        }
+      }
+    });
+
+    // 初期化
+    initStorage();
+    ensureWindowFocus();
+  </script>
+</body>
+</html>
